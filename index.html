@@ -384,7 +384,7 @@ select{-webkit-appearance:none;appearance:none;background-color:var(--card);back
 
 <!-- 홈 -->
 <section id="home" class="screen active">
-  <div id="verTag" style="position:fixed;right:10px;bottom:calc(env(safe-area-inset-bottom) + 6px);font-size:10px;color:var(--dim);opacity:.6;z-index:5">v73</div>
+  <div id="verTag" style="position:fixed;right:10px;bottom:calc(env(safe-area-inset-bottom) + 6px);font-size:10px;color:var(--dim);opacity:.6;z-index:5">v74</div>
   <h1 style="letter-spacing:3px;font-weight:700"><span style="color:var(--acc)">SWING</span>LAB</h1>
   <p class="sub">A폰은 촬영만, B폰은 트랙맨처럼 스윙 결과를 확인하는 화면이 됩니다.</p>
   <div class="tips" id="a2hs" style="display:none;margin-top:0">💡 <b>주소창 없이 전체화면으로 쓰려면</b><br>사파리 하단 공유 버튼 → <b>홈 화면에 추가</b> → 홈 화면의 SwingLab 아이콘으로 실행하세요. 위·아래 바가 사라져요.</div>
@@ -4345,7 +4345,7 @@ function chime(kind){
       S.chunks=[blob];S.recStart=0;S.stopAt=dur*1000;S.rec=null;S.recFps=Math.round(Math.min(R.fps,fpsM))||R.fps;
       S.capPre=Math.max(0,(capT*1000+PRE_MS*1000-list[0].ts)/1e6);
       window.__lastCap={pre:(capT*1000+PRE_MS*1000-list[0].ts)/1e6,post:(list[list.length-1].ts-capT*1000-PRE_MS*1000)/1e6};
-      sw.st='off';ringStop();cool=performance.now()+1000;say('✅ 스윙 저장 완료',true);pushState();
+      sw.st='off';ringStop();cool=performance.now()+600;say('✅ 스윙 저장 완료',true);pushState();
       finishRec('video/mp4');
       setTimeout(()=>{S.recFps=null;},3000);
     }catch(e){console.warn(e);capDrop('저장 실패 ('+(e.message||e)+')');}
@@ -4382,7 +4382,7 @@ function chime(kind){
   function oldest(){if(!ring)return null;if(ring.wc)return wcOldest(ring);let b=null;for(const o of ring.recs){if(o&&o.r.state==='recording'&&(!b||o.t0<b.t0))b=o;}return b;}
   function capDone(o){
     S.chunks=o.chunks;S.recStart=o.t0;S.stopAt=performance.now();S.rec=null;S.recFps=S.recFps||null;S.capPre=Math.max(0,((ring&&ring.capT)||sw.tTrig)-o.t0)/1000;
-    sw.st='off';ringStop(o);cool=performance.now()+1000;say('✅ 스윙 저장 완료',true);pushState();
+    sw.st='off';ringStop(o);cool=performance.now()+600;say('✅ 스윙 저장 완료',true);pushState();
     finishRec(o.mime);
   }
   function capDrop(why){
@@ -4402,7 +4402,7 @@ function chime(kind){
       const el=now-sw.tTrig;
       say('● 스윙 저장 중…',true);
       if(el>5000&&now-sw.lastHi<300){capDrop('움직임이 너무 길어서 스윙이 아닌 걸로 보고 취소했어요');return;}
-      if((el>900&&now-sw.lastHi>1300)||el>6500){
+      if((el>600&&now-sw.lastHi>700)||el>6000){
         const r=S.rec;S.stopAt=now;recIndShow(false);try{r.stop();}catch(e){capDrop('저장 실패');}
         sw.st='stopping';
       }
@@ -4419,7 +4419,7 @@ function chime(kind){
     if(!ring){ringStart();return;}
     const e=mdiff();if(e==null)return;
     const thr=Math.max(SWT[sens]*(zone?1:0.6),sw.base*4);
-    const o=oldest(),warm=!o||now-o.t0<(ring.wc?600:1500);
+    const o=oldest(),warm=!o||now-o.t0<(ring.wc?300:1200);
     if(e<thr*0.5)sw.base=sw.base?sw.base*0.97+e*0.03:e;
     if(now-sw.dbgT>250){sw.dbgT=now;sw.dbg=' · 움직임 '+e.toFixed(1)+'/'+thr.toFixed(1);}
     if(warm){sw.hiN=0;say('🎥 준비 중…'+sw.dbg);pushState();return;}
