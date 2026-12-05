@@ -375,7 +375,7 @@ select{-webkit-appearance:none;appearance:none;background-color:var(--card);back
 
 <!-- 홈 -->
 <section id="home" class="screen active">
-  <div id="verTag" style="position:fixed;right:10px;bottom:calc(env(safe-area-inset-bottom) + 6px);font-size:10px;color:var(--dim);opacity:.6;z-index:5">v68</div>
+  <div id="verTag" style="position:fixed;right:10px;bottom:calc(env(safe-area-inset-bottom) + 6px);font-size:10px;color:var(--dim);opacity:.6;z-index:5">v69</div>
   <h1 style="letter-spacing:3px;font-weight:700"><span style="color:var(--acc)">SWING</span>LAB</h1>
   <p class="sub">A폰은 촬영만, B폰은 트랙맨처럼 스윙 결과를 확인하는 화면이 됩니다.</p>
   <div class="tips" id="a2hs" style="display:none;margin-top:0">💡 <b>주소창 없이 전체화면으로 쓰려면</b><br>사파리 하단 공유 버튼 → <b>홈 화면에 추가</b> → 홈 화면의 SwingLab 아이콘으로 실행하세요. 위·아래 바가 사라져요.</div>
@@ -718,6 +718,7 @@ async function _openCamera(){
   S.hasAudio=S.stream.getAudioTracks().length>0;if(S.mode==='cine')S.fps=24;
   $('#pillFps').textContent=`${st.width||v.videoWidth}×${st.height||v.videoHeight} · ${S.fps}fps${S.hasAudio?' · 🎤':' · 🔇'}`;
   try{if(navigator.wakeLock)S.wake=await navigator.wakeLock.request('screen');}catch(e){}
+  S.camOpenT=performance.now();
   if(S.role==='cam'){sendLive();sendInfo();}
   return true;
 }
@@ -1360,6 +1361,10 @@ $('#rBack').onclick=()=>{
 /* ---------- 자세 분석 ---------- */
 async function getLM(){
   if(lm)return lm;
+  if(getLM.p)return getLM.p;
+  S.lmLoading=true;getLM.p=_getLM().finally(()=>{S.lmLoading=false;getLM.p=null;S.lmReadyT=performance.now();});return getLM.p;
+}
+async function _getLM(){
   const base='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
   const vision=await import(base+'/vision_bundle.mjs');
   const fs=await vision.FilesetResolver.forVisionTasks(base+'/wasm');
@@ -2251,7 +2256,7 @@ function chime(kind){
     if(!res)res=runCrop(lmk,v,0,0,1,1);
     if(!res){   // 0.5x 초광각처럼 사람이 아주 작게 찍힌 경우: 여러 크기·위치로 확대해서 찾기
       const C=[[0.2,0.15,0.6,0.7],[0.3,0.25,0.4,0.5],[0.05,0.15,0.55,0.7],[0.4,0.15,0.55,0.7],[0.35,0.3,0.3,0.4],[0.15,0.3,0.7,0.5]];
-      for(let k=0;k<2&&!res;k++){const c=C[tryN++%C.length];res=runCrop(lmk,v,c[0],c[1],c[2],c[3]);}
+      for(let k=0;k<1&&!res;k++){const c=C[tryN++%C.length];res=runCrop(lmk,v,c[0],c[1],c[2],c[3]);}
     }
     if(res){
       let x0=1,y0=1,x1=0,y1=0;for(const q of res.p){if(q.visibility!=null&&q.visibility<0.3)continue;x0=Math.min(x0,q.x);y0=Math.min(y0,q.y);x1=Math.max(x1,q.x);y1=Math.max(y1,q.y);}
@@ -2286,7 +2291,7 @@ function chime(kind){
   }
   let pT=0,pLast=0,pBusy=false,bStill=0,bMv=0,bLim=0;
   async function presence(){
-    if(pBusy||performance.now()-pLast<350)return;pBusy=true;pLast=performance.now();
+    if(pBusy||performance.now()-pLast<(presence.gap||400))return;pBusy=true;pLast=performance.now();const pT0=performance.now();
     try{const lmk=await getLM();const v=$('#preview');if(v.videoWidth&&v.readyState>=2){const r=detectFrame(lmk,v),q=r&&r.p;
       const okv=i=>q[i]&&(q[i].visibility==null||q[i].visibility>=0.3);
       if(q&&(okv(11)||okv(12))&&(okv(23)||okv(24))){if(!okv(11))q[11]=q[12];if(!okv(12))q[12]=q[11];if(!okv(23))q[23]=q[24];if(!okv(24))q[24]=q[23];
@@ -2296,6 +2301,7 @@ function chime(kind){
           const had=!!prev,a=analyze(q);
           if(a&&!a.far){bMv=a.mvRaw;bLim=[0.12,0.18,0.26,0.4][sens]*a.tf;if(!had)bStill=0;else if(a.mvRaw<bLim)bStill++;else bStill=0;}else bStill=0;}
         else bStill=0;}else{bStill=0;prev=null;sm=null;}}}catch(e){}
+    if(lm)presence.gap=Math.min(900,Math.max(350,(performance.now()-pT0)*3));
     pBusy=false;
   }
   function zReset(){zprev=null;zSeenMove=false;zStill=0;bStill=0;}
@@ -2365,10 +2371,13 @@ function chime(kind){
     const bWatching=role==='cam'&&connected()&&S.bScr&&S.bScr!=='live';   // 확인폰이 라이브가 아닌 화면(분석·목록)을 보는 중
     if(bWatching&&phase==='wait'&&active){say('⏸ 확인폰에서 분석 보는 중 · 자동 촬영 일시정지');loopH=setTimeout(loop,500);return;}
     if(!active||manual||performance.now()<cool||busy){loopH=setTimeout(loop,250);return;}
+    // 카메라가 켜진 직후에는 AI 모델 로딩을 미뤄서 화면이 멈추지 않게 함
+    if(performance.now()-(S.camOpenT||0)<2000||(S.lmReadyT&&performance.now()-S.lmReadyT<800)){if(phase==='wait')say('🏌️ 자동 대기 · 카메라 준비 중…');loopH=setTimeout(loop,300);return;}
+    if(!lm&&amode!=='club'&&phase==='wait'){say('AI 자세 모델 준비 중… (처음 한 번만)');}
     if(amode==='club'&&phase==='wait'){loopH=setTimeout(loop,clubLoop(active,manual)||100);return;}
-    busy=true;let r=null,err=null;
+    busy=true;let r=null,err=null;const dT0=performance.now();
     try{if(amode!=='club'){const lmk=await getLM();const v=$('#preview');if(v.videoWidth&&v.readyState>=2)r=detectFrame(lmk,v);}}catch(e){err=e;}
-    busy=false;
+    busy=false;const dT=performance.now()-dT0;loop.gap=Math.min(600,Math.max(120,dT*2.5));
     if(err){say('⚠️ 자세 인식 오류: '+(err.message||err).toString().slice(0,40));loopH=setTimeout(loop,1500);return;}
     const p=r&&r.p;const a=p?analyze(p):null;
     if(phase==='wait'){
@@ -2387,7 +2396,7 @@ function chime(kind){
           beginAutoRec();
         }
       }
-      pushState();loopH=setTimeout(loop,80);return;
+      pushState();loopH=setTimeout(loop,loop.gap||150);return;
     }
     if(phase==='rec'){
       if(!S.recording){   // 설정한 시간이 끝나서 녹화가 자동으로 멈춤
@@ -2413,7 +2422,7 @@ function chime(kind){
     if(!v){on=false;try{localStorage.setItem('swinglab_auto','0');}catch(e){}paint();pushState();if(!silent)toast('자동 촬영 꺼짐',1200);return;}
     on=true;try{localStorage.setItem('swinglab_auto','1');}catch(e){}
     paint();say('AI 자세 모델 불러오는 중…');pushState();
-    try{if(amode!=='club')await getLM();}catch(e){on=false;try{localStorage.setItem('swinglab_auto','0');}catch(e2){}paint();pushState();toast('모델을 불러오지 못해서 자동 촬영을 켤 수 없어요 (인터넷 필요)',3500);return;}
+    try{if(amode!=='club'&&!$('#cam').classList.contains('active'))await getLM();}catch(e){on=false;try{localStorage.setItem('swinglab_auto','0');}catch(e2){}paint();pushState();toast('모델을 불러오지 못해서 자동 촬영을 켤 수 없어요 (인터넷 필요)',3500);return;}
     reset();chime('on');
     toast(amode==='club'?'자동 촬영 켜짐 · 골프채를 지정 위치에 놓고 정지하면 시작해요':'자동 촬영 켜짐 · 어드레스 자세로 서면 시작해요',2600);if(amode==='club'&&!zone)zPick();loop();
   }
@@ -2428,6 +2437,9 @@ function chime(kind){
   window.autoPaint=paint;
   setInterval(()=>{paint();if(on&&!loopH&&!busy)loop();pushState();if(S.role==='view'&&connected()){try{S.conn.send({type:'bscr',s:(document.querySelector('.screen.active')||{}).id});}catch(e){}}},1000);
   if(on)loop();
+  // 오토가 켜져 있으면 홈 화면에 있을 때 미리 AI 모델을 준비 (카메라 켤 때 멈춤 방지)
+  setTimeout(function pre(){if(lm||!on||amode==='club'&&false)return;if($('#cam').classList.contains('active')||S.recording){setTimeout(pre,3000);return;}
+    const go=()=>getLM().catch(()=>{});if(window.requestIdleCallback)requestIdleCallback(go,{timeout:2500});else go();},1500);
 })();
 
 /* 카메라 미리보기: 영상을 캔버스에 '꽉 채워서' 직접 그림 (영상 태그가 작게 보이는 문제 방지) */
@@ -2462,12 +2474,12 @@ function chime(kind){
   let lastT=-1,still=0;
   setInterval(()=>{
     try{
-      if(!$('#cam').classList.contains('active')||S.recording||openCamera.p){still=0;return;}
+      if(!$('#cam').classList.contains('active')||S.recording||openCamera.p||S.lmLoading||document.hidden||performance.now()-(S.camOpenT||0)<5000||performance.now()-(S.lmReadyT||0)<3000){still=0;return;}
       const pv=$('#preview');
       if(!S.stream){if(!S.camFailed&&!$('#camRetry').offsetParent){still++;if(still>=3){still=0;openCamera();}}return;}
       if(pv.currentTime===lastT){still++;
         if(still===2){pv.play().catch(()=>{});}
-        if(still>=4){still=0;openCamera();}
+        if(still>=6){still=0;openCamera();}
       }else{still=0;lastT=pv.currentTime;}
     }catch(e){}
   },1500);
