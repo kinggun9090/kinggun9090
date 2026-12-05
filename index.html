@@ -384,7 +384,7 @@ select{-webkit-appearance:none;appearance:none;background-color:var(--card);back
 
 <!-- 홈 -->
 <section id="home" class="screen active">
-  <div id="verTag" style="position:fixed;right:10px;bottom:calc(env(safe-area-inset-bottom) + 6px);font-size:10px;color:var(--dim);opacity:.6;z-index:5">v72</div>
+  <div id="verTag" style="position:fixed;right:10px;bottom:calc(env(safe-area-inset-bottom) + 6px);font-size:10px;color:var(--dim);opacity:.6;z-index:5">v73</div>
   <h1 style="letter-spacing:3px;font-weight:700"><span style="color:var(--acc)">SWING</span>LAB</h1>
   <p class="sub">A폰은 촬영만, B폰은 트랙맨처럼 스윙 결과를 확인하는 화면이 됩니다.</p>
   <div class="tips" id="a2hs" style="display:none;margin-top:0">💡 <b>주소창 없이 전체화면으로 쓰려면</b><br>사파리 하단 공유 버튼 → <b>홈 화면에 추가</b> → 홈 화면의 SwingLab 아이콘으로 실행하세요. 위·아래 바가 사라져요.</div>
@@ -2943,7 +2943,7 @@ function onData(d){
   else if(d.type==='clip'){
     monUI();
     const blob=new Blob([d.buf],{type:d.mime||'video/mp4'});
-    addSwing({blob,url:URL.createObjectURL(blob),mime:d.mime,dur:d.dur,fps:d.fps});
+    addSwing({blob,url:URL.createObjectURL(blob),mime:d.mime,dur:d.dur,fps:d.fps,swingAt:d.swingAt});
   }
 }
 
@@ -2996,19 +2996,20 @@ function stopRec(){
   else{S.recording=false;$('#count').style.display='none';$('#bRec').className='recbtn';if(S.role==='cam'&&connected())S.conn.send({type:'state',s:'idle'});}
 }
 async function finishRec(mime){
+  const swingAt=S.capPre||0;S.capPre=0;
   recIndShow(false);S.recording=false;$('#bRec').className='recbtn';
   if(S.autoDiscard){S.autoDiscard=false;S.autoRec=false;toast('스윙이 감지되지 않아 저장하지 않았어요',2200);if(S.role==='cam'&&connected())S.conn.send({type:'state',s:'idle'});return;}
   if(S.autoChime){S.autoChime=false;try{chime('done');if(S.role==='cam'&&connected())S.conn.send({type:'autosnd',k:'done'});}catch(e){}}
   const blob=new Blob(S.chunks,{type:mime});
   const dur=(S.stopAt-S.recStart)/1000;
   if(S.role==='cam'){
-    registerClip({blob,url:URL.createObjectURL(blob),mime,dur,fps:S.recFps||S.fps});toast('💾 이 폰에 자동 저장됨');
+    registerClip({blob,url:URL.createObjectURL(blob),mime,dur,fps:S.recFps||S.fps,swingAt});toast('💾 이 폰에 자동 저장됨');
     if(!connected()){showMsg('확인폰과 연결이 끊겨서 전송하지 못했어요 (영상은 이 폰에 저장됨)',4000);return;}
     showMsg('📤 확인폰으로 전송 중… ('+(blob.size/1048576).toFixed(1)+'MB)');
     try{
       S.conn.send({type:'sending'});
       const buf=await blob.arrayBuffer();
-      S.conn.send({type:'clip',mime,dur,fps:S.recFps||S.fps,buf});
+      S.conn.send({type:'clip',mime,dur,fps:S.recFps||S.fps,swingAt,buf});
       showMsg('전송 완료 ✅\n다음 스윙을 준비하세요',2500);
       try{const pv=$('#preview');forceFull();if(pv.srcObject){pv.play().catch(()=>{});}}catch(e){}
     }catch(e){showMsg('전송 실패: '+e,4000);}
@@ -3016,7 +3017,7 @@ async function finishRec(mime){
   }
   // 단독 모드
   S.autoRec=false;
-  addSwing({blob,url:URL.createObjectURL(blob),mime,dur,fps:S.recFps||S.fps});
+  addSwing({blob,url:URL.createObjectURL(blob),mime,dur,fps:S.recFps||S.fps,swingAt});
 }
 
 /* ---------- 스윙 기록 ---------- */
@@ -3279,13 +3280,15 @@ async function _getLM(){
 }
 function seekTo(v,t){return new Promise(res=>{let done=false;const f=()=>{if(done)return;done=true;v.removeEventListener('seeked',f);res();};v.addEventListener('seeked',f);v.currentTime=t;setTimeout(f,700);});}
 async function analyzeSlot(s,prog){
-  const lmk=await getLM();const v=s.video;v.pause();
+  const lmk=await getLMAuto();const v=s.video;v.pause();
+  // 자동 저장 영상은 스윙 시작 위치를 알고 있으므로 그 앞 정지 구간은 건너뜀
+  const tS=Math.max(0,Math.min(s.dur-1.5,((s.clip&&s.clip.swingAt)||0)-1.6));
   const frames=[];
   if(v.requestVideoFrameCallback){
     // 빠른 방식: 영상을 재생하면서 프레임마다 분석 (탐색(seek)을 반복하지 않아 안드로이드에서도 빠름)
     const cv=document.createElement('canvas'),cx=cv.getContext('2d');
-    const vw=v.videoWidth,vh=v.videoHeight,sc=Math.min(1,640/Math.max(vw,vh));cv.width=Math.max(2,Math.round(vw*sc));cv.height=Math.max(2,Math.round(vh*sc));
-    await seekTo(v,0);v.muted=true;v.playbackRate=1;
+    const vw=v.videoWidth,vh=v.videoHeight,sc=Math.min(1,384/Math.max(vw,vh));cv.width=Math.max(2,Math.round(vw*sc));cv.height=Math.max(2,Math.round(vh*sc));
+    await seekTo(v,tS);v.muted=true;v.playbackRate=1;
     await new Promise(resolve=>{
       let done=false,lastT=-1,ema=0,lastRate=1,n=0;
       const finish=()=>{if(done)return;done=true;clearInterval(wd);try{v.pause();}catch(e){}v.onended=null;resolve();};
@@ -3304,9 +3307,9 @@ async function analyzeSlot(s,prog){
             ema=ema?ema*0.8+d*0.2:d;
             if(r.landmarks&&r.landmarks[0]&&r.worldLandmarks&&r.worldLandmarks[0])frames.push({t,p:r.landmarks[0],w:r.worldLandmarks[0]});
             // 분석이 느린 폰은 재생 속도를 낮춰서 프레임을 놓치지 않게 (초당 약 24프레임 확보)
-            if(++n%4===0){const rate=Math.max(0.1,Math.min(1,1000/(24*Math.max(ema,1))));if(Math.abs(rate-lastRate)/lastRate>0.1){lastRate=rate;try{v.playbackRate=rate;}catch(e){}}}
+            if(++n%4===0){const rate=Math.max(0.1,Math.min(2,1000/(24*Math.max(ema,1))));if(Math.abs(rate-lastRate)/lastRate>0.1){lastRate=rate;try{v.playbackRate=rate;}catch(e){}}}
           }catch(e){}
-          prog(Math.min(1,t/s.dur));
+          prog(Math.min(1,Math.max(0,(t-tS)/Math.max(0.1,s.dur-tS))));
         }
         if(t>=s.dur-0.04){finish();return;}
         v.requestVideoFrameCallback(cb);
@@ -3319,7 +3322,7 @@ async function analyzeSlot(s,prog){
   }
   if(!v.requestVideoFrameCallback||frames.length<10){
     frames.length=0;const step=1/20;
-    for(let t=0;t<s.dur;t+=step){
+    for(let t=tS;t<s.dur;t+=step){
       await seekTo(v,t);
       const r=lmk.detect(v);
       if(r.landmarks&&r.landmarks[0]&&r.worldLandmarks&&r.worldLandmarks[0])frames.push({t:v.currentTime,p:r.landmarks[0],w:r.worldLandmarks[0]});
@@ -4340,8 +4343,9 @@ function chime(kind){
       const dur=(list[list.length-1].ts-list[0].ts)/1e6+1/R.fps;
       const fpsM=R.nF&&R.fT0?R.nF/((performance.now()-R.fT0)/1000):R.fps;
       S.chunks=[blob];S.recStart=0;S.stopAt=dur*1000;S.rec=null;S.recFps=Math.round(Math.min(R.fps,fpsM))||R.fps;
+      S.capPre=Math.max(0,(capT*1000+PRE_MS*1000-list[0].ts)/1e6);
       window.__lastCap={pre:(capT*1000+PRE_MS*1000-list[0].ts)/1e6,post:(list[list.length-1].ts-capT*1000-PRE_MS*1000)/1e6};
-      sw.st='off';ringStop();cool=performance.now()+2500;say('✅ 스윙 저장 완료',true);pushState();
+      sw.st='off';ringStop();cool=performance.now()+1000;say('✅ 스윙 저장 완료',true);pushState();
       finishRec('video/mp4');
       setTimeout(()=>{S.recFps=null;},3000);
     }catch(e){console.warn(e);capDrop('저장 실패 ('+(e.message||e)+')');}
@@ -4377,8 +4381,8 @@ function chime(kind){
   }
   function oldest(){if(!ring)return null;if(ring.wc)return wcOldest(ring);let b=null;for(const o of ring.recs){if(o&&o.r.state==='recording'&&(!b||o.t0<b.t0))b=o;}return b;}
   function capDone(o){
-    S.chunks=o.chunks;S.recStart=o.t0;S.stopAt=performance.now();S.rec=null;S.recFps=S.recFps||null;
-    sw.st='off';ringStop(o);cool=performance.now()+2500;say('✅ 스윙 저장 완료',true);pushState();
+    S.chunks=o.chunks;S.recStart=o.t0;S.stopAt=performance.now();S.rec=null;S.recFps=S.recFps||null;S.capPre=Math.max(0,((ring&&ring.capT)||sw.tTrig)-o.t0)/1000;
+    sw.st='off';ringStop(o);cool=performance.now()+1000;say('✅ 스윙 저장 완료',true);pushState();
     finishRec(o.mime);
   }
   function capDrop(why){
@@ -4415,10 +4419,10 @@ function chime(kind){
     if(!ring){ringStart();return;}
     const e=mdiff();if(e==null)return;
     const thr=Math.max(SWT[sens]*(zone?1:0.6),sw.base*4);
-    const o=oldest(),warm=!o||now-o.t0<(ring.wc?PRE_MS:PRE);
+    const o=oldest(),warm=!o||now-o.t0<(ring.wc?600:1500);
     if(e<thr*0.5)sw.base=sw.base?sw.base*0.97+e*0.03:e;
     if(now-sw.dbgT>250){sw.dbgT=now;sw.dbg=' · 움직임 '+e.toFixed(1)+'/'+thr.toFixed(1);}
-    if(warm){sw.hiN=0;say('🎥 자동 저장 준비 중…'+sw.dbg);pushState();return;}
+    if(warm){sw.hiN=0;say('🎥 준비 중…'+sw.dbg);pushState();return;}
     if(!sw.armedSnd){sw.armedSnd=true;snd('ready');}
     if(e>thr){sw.hiN++;}else sw.hiN=0;
     if(sw.hiN>=2){   // 스윙 시작 → 가장 오래 녹화된 쪽을 그대로 이어서 저장
@@ -4527,7 +4531,7 @@ function chime(kind){
   sensPaint();setInterval(sensPaint,1000);amodePaint();setInterval(()=>{amodePaint();zPaintBox();},500);
   btn.onclick=()=>setOn(!on);
   window.autoSet=setOn;
-  window.autoResume=()=>{if(on){reset();cool=performance.now()+1500;clearTimeout(loopH);loop();}};
+  window.autoResume=()=>{if(on){reset();cool=performance.now()+(amode==='swing'?300:1500);clearTimeout(loopH);loop();}};
   window.autoIsOn=()=>on;
   window.autoPaint=paint;
   setInterval(()=>{paint();if(on&&!loopH&&!busy)loop();pushState();if(S.role==='view'&&connected()){try{S.conn.send({type:'bscr',s:(document.querySelector('.screen.active')||{}).id});}catch(e){}}},1000);
@@ -4592,6 +4596,13 @@ document.addEventListener('keydown',e=>{
 });
 
 loadSaved();
+/* AI 모델 미리 준비 (카메라 화면이 아닐 때만 · 분석 대기 시간 단축) */
+(function pre(){
+  if(lmFast||(lm&&/Android/i.test(navigator.userAgent)))return;
+  if($('#cam').classList.contains('active')||S.recording||document.hidden){setTimeout(pre,3000);return;}
+  const go=()=>getLMAuto().catch(()=>setTimeout(pre,10000));
+  setTimeout(()=>{if(window.requestIdleCallback)requestIdleCallback(go,{timeout:2000});else go();},1200);
+})();
 </script>
 </body>
 </html>
