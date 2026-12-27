@@ -1,0 +1,19 @@
+{
+  "name": "swinglab-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SwingLab 골프 스윙 분석 앱 (Capacitor로 iPhone·Android 앱 만들기)",
+  "scripts": {
+    "sync": "cap sync",
+    "ios": "cap sync ios && cap open ios",
+    "android": "cap sync android && cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/ios": "^9.2.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.1"
+  }
+}

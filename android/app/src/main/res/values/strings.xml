@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">SwingLab</string>
+    <string name="title_activity_main">SwingLab</string>
+    <string name="package_name">com.kinggun9090.swinglab</string>
+    <string name="custom_url_scheme">com.kinggun9090.swinglab</string>
+</resources>
