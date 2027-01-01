@@ -395,6 +395,9 @@ input[type=email]:focus,input[type=password]:focus,#auth input[type=text]:focus{
 body.need-login .screen:not(#auth){display:none!important}
 body.need-login #auth{display:flex!important}
 .au-remember{display:flex;gap:18px;flex-wrap:wrap}
+.au-hint{font-size:12.5px;min-height:15px;color:var(--dim)}
+.au-hint.ok{color:var(--acc)}
+.au-hint.bad{color:var(--red)}
 #authBtn{position:absolute;top:calc(env(safe-area-inset-top) + 14px);right:14px;z-index:4}
 </style>
 </head>
@@ -629,7 +632,10 @@ body.need-login #auth{display:flex!important}
 
   <form class="col au-pane" id="auSignup" action="#" method="post" novalidate hidden>
     <input type="text" id="auSId" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20" placeholder="아이디 (영문 소문자로 시작, 4~20자)">
+    <div class="au-hint" id="auSIdH"></div>
     <input type="text" id="auSName" autocomplete="nickname" maxlength="30" placeholder="닉네임">
+    <div class="au-hint" id="auSNameH"></div>
+    <input type="email" id="auSEmail" autocomplete="email" autocapitalize="none" placeholder="이메일 (인증 메일을 보내 드려요)">
     <input type="password" id="auSPw" name="new-password" autocomplete="new-password" placeholder="비밀번호 (8자 이상, 숫자 포함)">
     <input type="password" id="auSPw2" autocomplete="new-password" placeholder="비밀번호 확인">
     <label class="au-chk"><input type="checkbox" id="auAll"> <b>약관 전체 동의</b></label>
@@ -642,8 +648,8 @@ body.need-login #auth{display:flex!important}
   </form>
 
   <form class="col au-pane" id="auReset" novalidate hidden>
-    <p class="sub" style="margin:0">이메일로 가입한 계정만 재설정 링크를 받을 수 있어요. 아이디로 가입한 계정은 비밀번호를 찾을 수 없으니, 로그인할 때 브라우저에 비밀번호를 저장해 두세요.</p>
-    <input type="email" id="auREmail" autocomplete="email" placeholder="이메일">
+    <p class="sub" style="margin:0">아이디나 가입한 이메일을 적으면, 가입 때 인증한 이메일로 새 비밀번호를 만드는 링크를 보내 드려요.</p>
+    <input type="text" id="auREmail" autocomplete="username" autocapitalize="none" placeholder="아이디 또는 이메일">
     <div class="au-err" id="auRErr"></div>
     <button class="btn pri au-c">재설정 링크 받기</button>
     <div class="au-links"><button type="button" class="au-link" data-au="login">← 로그인으로</button></div>
@@ -661,6 +667,35 @@ body.need-login #auth{display:flex!important}
     <button class="btn au-c" data-au="login">로그인으로</button>
   </div>
 
+  <div class="col au-pane" id="auWait" hidden>
+    <div class="card" style="text-align:center;line-height:1.6"><b id="auWaitT">계정을 확인하고 있어요…</b><br><span style="color:var(--dim);font-size:14px" id="auWaitP"></span></div>
+    <button class="btn au-c" id="auWaitRetry" hidden>다시 확인</button>
+    <button class="btn au-c au-out" style="background:none">로그아웃</button>
+  </div>
+
+  <form class="col au-pane" id="auSetId" novalidate hidden>
+    <p class="sub" style="margin:0">이제 아이디로 로그인해요. 쓸 아이디를 정해 주세요. 한 번 정하면 바꿀 수 없어요.</p>
+    <input type="text" id="auIdNew" autocomplete="username" autocapitalize="none" maxlength="20" placeholder="아이디 (영문 소문자로 시작, 4~20자)">
+    <div class="au-err" id="auIdErr"></div>
+    <button class="btn pri au-c">아이디 정하기</button>
+    <button type="button" class="btn au-c au-out" style="background:none">로그아웃</button>
+  </form>
+
+  <form class="col au-pane" id="auPhone" novalidate hidden>
+    <p class="sub" style="margin:0">휴대폰 번호를 인증해 주세요. 한 번호로 한 계정만 쓸 수 있어요.</p>
+    <div class="row"><input type="tel" id="auPhNum" autocomplete="tel" inputmode="numeric" maxlength="13" placeholder="휴대폰 번호 (- 없이)" style="flex:1;background:var(--card);border:1px solid var(--line);color:var(--txt);border-radius:12px;padding:12px;font-size:16px"><button type="button" class="chip on" id="auPhSend" style="padding:13px 14px">인증번호 받기</button></div>
+    <input type="text" id="auPhCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="인증번호 6자리">
+    <div class="au-err" id="auPhErr"></div>
+    <button class="btn pri au-c">인증하기</button>
+    <button type="button" class="btn au-c au-out" style="background:none">로그아웃</button>
+  </form>
+
+  <div class="col au-pane" id="auPay" hidden>
+    <div class="card" style="text-align:center;line-height:1.6"><b>구독 후에 쓸 수 있어요</b><br><span style="color:var(--dim);font-size:14px">스윙랩은 구독한 회원만 쓸 수 있어요. 앱 출시 때 스토어 결제로 구독을 시작할 수 있어요.</span></div>
+    <button class="btn au-c" id="auPayRetry">구독 상태 다시 확인</button>
+    <button class="btn au-c au-out" style="background:none">로그아웃</button>
+  </div>
+
   <div style="flex:1;min-height:24px"></div>
 </section>
 
@@ -670,6 +705,8 @@ body.need-login #auth{display:flex!important}
   <div class="col">
     <div class="card">
       <div class="au-kv"><span>아이디</span><b id="meEmail">-</b></div>
+      <div class="au-kv"><span>이메일</span><b id="meMail">-</b></div>
+      <div class="au-kv"><span>휴대폰</span><b id="mePhone">-</b></div>
       <div class="au-kv"><span>요금제</span><b id="mePlan">무료</b></div>
     </div>
     <div class="row"><input type="text" id="meNick" maxlength="30" placeholder="닉네임" style="flex:1"><button class="chip on" id="meNickSave" style="padding:13px 18px">저장</button></div>
@@ -4733,7 +4770,7 @@ const authStore={
 };
 const sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:authStore}});
 const here=location.origin+location.pathname;
-let user=null,recovering=false;
+let user=null,recovering=false,status=null,checking=null;
 
 function pane(id){
   qa('.au-pane').forEach(p=>p.hidden=p.id!==id);
@@ -4756,8 +4793,9 @@ const okPw=v=>v.length>=8&&/\d/.test(v);
 const busy=(btn,on,label)=>{btn.disabled=on;if(on){btn.dataset.l=btn.textContent;btn.textContent='잠시만요…'}else btn.textContent=label||btn.dataset.l||btn.textContent};
 const krErr=e=>{const m=(e&&e.message)||'';
   if(/Invalid login credentials/i.test(m))return '아이디나 비밀번호가 맞지 않아요.';
-  if(/Email not confirmed/i.test(m))return '메일함의 인증 링크를 먼저 눌러 주세요.';
-  if(/already registered|already been registered/i.test(m))return '이미 있는 아이디예요. 다른 아이디를 골라 주세요.';
+  if(/Email not confirmed/i.test(m))return '가입할 때 받은 메일의 인증 링크를 먼저 눌러 주세요.';
+  if(/already registered|already been registered/i.test(m))return '이미 가입된 이메일이에요.';
+  if(/Database error saving new user/i.test(m))return '아이디나 닉네임이 방금 다른 사람에게 쓰였어요. 다른 걸로 해 주세요.';
   if(/rate limit|too many/i.test(m))return '요청이 많아요. 잠시 뒤에 다시 해 주세요.';
   if(/network|fetch/i.test(m))return '인터넷 연결을 확인해 주세요.';
   return '문제가 생겼어요: '+m;};
@@ -4767,7 +4805,7 @@ window.openAuth=openAuth;
 
 function paintBtn(){
   const b=q('#authBtn');if(!b)return;
-  if(user){const n=(user.user_metadata&&user.user_metadata.nickname)||shownId(user);b.textContent='👤 '+(n.length>10?n.slice(0,10)+'…':n);}
+  if(user){const n=(status&&status.nickname)||(user.user_metadata&&user.user_metadata.nickname)||(status&&status.username)||shownId(user);b.textContent='👤 '+(n.length>10?n.slice(0,10)+'…':n);}
   else b.textContent='로그인';
 }
 
@@ -4786,51 +4824,74 @@ q('#auLogin').addEventListener('submit',async e=>{e.preventDefault();
   if(id.includes('@')?!okEmail(id):!/^[a-z0-9_]+$/.test(id)){err.textContent='아이디나 비밀번호가 맞지 않아요.';return}
   if(!pw){err.textContent='비밀번호를 입력해 주세요.';return}
   ls.set(KEEP_KEY,q('#auKeep').checked?'1':'0');   // 로그인 전에 정해야 세션이 맞는 곳에 저장돼요
-  busy(btn,true);const {error}=await sb.auth.signInWithPassword({email:idToEmail(id),password:pw});busy(btn,false,'로그인');
+  busy(btn,true);
+  let error=null;
+  if(id.includes('@')){({error}=await sb.auth.signInWithPassword({email:id,password:pw}));}
+  else{
+    // 아이디 로그인: 서버 함수(id-auth)가 아이디로 계정을 찾아 로그인하고 세션만 돌려준다
+    const r=await sb.functions.invoke('id-auth',{body:{action:'login',username:id,password:pw}});
+    if(r.error){let c='';try{c=(await r.error.context.json()).error||''}catch(x){}
+      error={message:c==='email_not_confirmed'?'Email not confirmed':c==='rate_limited'?'rate limit':c==='invalid_credentials'?'Invalid login credentials':(r.error.message||c)};}
+    else{const t=r.data||{};({error}=await sb.auth.setSession({access_token:t.access_token,refresh_token:t.refresh_token}));}
+  }
+  busy(btn,false,'로그인');
   if(error){err.textContent=krErr(error);return}
-  rememberId(id);q('#auLPw').value='';say('로그인했어요');backTo();
+  rememberId(id);q('#auLPw').value='';say('로그인했어요');   // 앱 열기는 SIGNED_IN 에서 checkAccess 가 정한다
 });
+
+// 아이디·닉네임 중복 미리 알려 주기
+async function availability(u,n){try{const {data,error}=await sb.rpc('check_available',{p_username:u||'',p_nickname:n||''});return error?null:data}catch(e){return null}}
+function hint(el,state,msg){el.className='au-hint'+(state===true?' ok':state===false?' bad':'');el.textContent=msg||''}
+q('#auSId').addEventListener('blur',async()=>{const v=q('#auSId').value.trim().toLowerCase(),h=q('#auSIdH');
+  if(!v)return hint(h,null,'');
+  if(!okId(v))return hint(h,false,'영문 소문자로 시작하고, 영문 소문자·숫자·_ 로 4~20자예요.');
+  const a=await availability(v,'');if(a)hint(h,a.username_ok,a.username_ok?'쓸 수 있는 아이디예요.':'이미 있는 아이디예요.');});
+q('#auSName').addEventListener('blur',async()=>{const v=q('#auSName').value.trim(),h=q('#auSNameH');
+  if(!v)return hint(h,null,'');
+  const a=await availability('',v);if(a)hint(h,a.nickname_ok,a.nickname_ok?'쓸 수 있는 닉네임이에요.':'이미 있는 닉네임이에요.');});
 
 // 회원가입
 const agreeAll=()=>{q('#auAll').checked=qa('.au-ag').every(c=>c.checked)};
 q('#auAll').addEventListener('change',e=>qa('.au-ag').forEach(c=>c.checked=e.target.checked));
 qa('.au-ag').forEach(c=>c.addEventListener('change',agreeAll));
 q('#auSignup').addEventListener('submit',async e=>{e.preventDefault();
-  const id=q('#auSId').value.trim().toLowerCase(),nick=q('#auSName').value.trim(),pw=q('#auSPw').value,pw2=q('#auSPw2').value,err=q('#auSErr'),btn=q('#auSBtn');
+  const id=q('#auSId').value.trim().toLowerCase(),nick=q('#auSName').value.trim(),em=q('#auSEmail').value.trim(),pw=q('#auSPw').value,pw2=q('#auSPw2').value,err=q('#auSErr'),btn=q('#auSBtn');
   if(!okId(id)){err.textContent='아이디는 영문 소문자로 시작하고, 영문 소문자·숫자·_ 로 4~20자예요.';return}
   if(!nick){err.textContent='닉네임을 적어 주세요.';return}
+  if(!okEmail(em)){err.textContent='이메일 주소를 다시 확인해 주세요.';return}
   if(!okPw(pw)){err.textContent='비밀번호는 8자 이상, 숫자를 넣어 주세요.';return}
   if(pw!==pw2){err.textContent='비밀번호가 서로 달라요.';return}
   if(!qa('.au-ag[data-req]').every(c=>c.checked)){err.textContent='필수 약관에 모두 동의해 주세요.';return}
   busy(btn,true);
-  // 아이디 가입은 서버 함수(id-signup)가 계정을 만들고, 바로 로그인한다
-  const {error:fnErr}=await sb.functions.invoke('id-signup',{body:{username:id,password:pw,nickname:nick}});
-  if(fnErr){
-    let code='';try{code=(await fnErr.context.json()).error||''}catch(e){}
-    busy(btn,false,'가입하기');
-    err.textContent=code==='username_taken'?'이미 있는 아이디예요. 다른 아이디를 골라 주세요.'
-      :code==='bad_username'?'아이디는 영문 소문자로 시작하고, 영문 소문자·숫자·_ 로 4~20자예요.'
-      :code==='weak_password'?'비밀번호는 8자 이상, 숫자를 넣어 주세요.'
-      :/fetch|network/i.test(fnErr.message||'')?'인터넷 연결을 확인해 주세요.'
-      :'가입하지 못했어요. 잠시 뒤 다시 해 주세요.'+(code?' ('+code+')':'');
-    return;
-  }
-  const {error}=await sb.auth.signInWithPassword({email:idToEmail(id),password:pw});
+  // 아이디·닉네임 중복은 서버에서 한 번 더 확인한다 (DB에서도 막혀 있음)
+  const av=await availability(id,nick);
+  if(av&&av.username_ok===false){busy(btn,false,'가입하기');err.textContent='이미 있는 아이디예요. 다른 아이디를 골라 주세요.';return}
+  if(av&&av.nickname_ok===false){busy(btn,false,'가입하기');err.textContent='이미 있는 닉네임이에요. 다른 닉네임을 골라 주세요.';return}
+  const {data,error}=await sb.auth.signUp({email:em,password:pw,options:{data:{nickname:nick,username:id},emailRedirectTo:here}});
   busy(btn,false,'가입하기');
-  if(error){err.textContent='가입은 됐어요. 로그인 화면에서 로그인해 주세요.';return}
+  if(error){err.textContent=krErr(error);return}
+  if(data&&data.user&&Array.isArray(data.user.identities)&&data.user.identities.length===0){err.textContent='이미 가입된 이메일이에요. 로그인하거나 비밀번호 찾기를 해 주세요.';return}
   if(q('#auSaveId').checked)ls.set(ID_KEY,id);
-  q('#auSPw').value='';q('#auSPw2').value='';say('가입이 끝났어요');backTo();
+  q('#auSPw').value='';q('#auSPw2').value='';
+  if(data&&data.session){say('가입이 끝났어요');return}   // SIGNED_IN 에서 checkAccess
+  q('#auSentT').textContent='메일함을 확인해 주세요';
+  q('#auSentP').textContent=em+'으로 보낸 인증 링크를 누르면 가입이 끝나요. 그다음 아이디로 로그인해 주세요.';
+  pane('auSent');
 });
 
 // 비밀번호 재설정 메일
 q('#auReset').addEventListener('submit',async e=>{e.preventDefault();
-  const em=q('#auREmail').value.trim(),err=q('#auRErr');
-  if(!okEmail(em)||em.endsWith('@'+ID_DOMAIN)){err.textContent='가입할 때 쓴 이메일 주소를 적어 주세요.';return}
+  const v=q('#auREmail').value.trim(),err=q('#auRErr');
+  if(!v){err.textContent='아이디나 이메일을 적어 주세요.';return}
+  if(v.includes('@')&&(!okEmail(v)||v.endsWith('@'+ID_DOMAIN))){err.textContent='가입할 때 쓴 이메일 주소를 적어 주세요.';return}
   const btn=e.submitter||q('#auReset .btn');busy(btn,true);
-  const {error}=await sb.auth.resetPasswordForEmail(em,{redirectTo:here});busy(btn,false,'재설정 링크 받기');
+  let error=null;
+  if(v.includes('@'))({error}=await sb.auth.resetPasswordForEmail(v,{redirectTo:here}));
+  else{const r=await sb.functions.invoke('id-auth',{body:{action:'reset',username:v.toLowerCase(),redirectTo:here}});error=r.error||null;}
+  busy(btn,false,'재설정 링크 받기');
   if(error){err.textContent=krErr(error);return}
   q('#auSentT').textContent='메일을 보냈어요';
-  q('#auSentP').textContent='가입된 이메일이면 몇 분 안에 링크가 와요. 스팸함도 확인해 주세요.';
+  q('#auSentP').textContent='가입된 계정이면 인증한 이메일로 몇 분 안에 링크가 와요. 스팸함도 확인해 주세요.';
   pane('auSent');
 });
 
@@ -4841,12 +4902,14 @@ q('#auNewPw').addEventListener('submit',async e=>{e.preventDefault();
   const btn=e.submitter||q('#auNewPw .btn');busy(btn,true);
   const {error}=await sb.auth.updateUser({password:pw});busy(btn,false,'비밀번호 바꾸기');
   if(error){err.textContent=krErr(error);return}
-  recovering=false;gate(!user);q('#auNPw').value='';say('비밀번호를 바꿨어요');backTo();
+  recovering=false;q('#auNPw').value='';say('비밀번호를 바꿨어요');checkAccess(true);
 });
 
 // 내 정보
 async function openMe(){
-  q('#meEmail').textContent=shownId(user)||'-';
+  q('#meEmail').textContent=(status&&status.username)||shownId(user)||'-';
+  const mail=user.email||'';q('#meMail').textContent=mail&&!mail.endsWith('@'+ID_DOMAIN)?mail:'-';
+  q('#mePhone').textContent=status&&status.phone_verified&&status.phone?status.phone.replace(/^(\d{3})(\d+)(\d{4})$/,'$1-****-$3'):'-';
   q('#meNick').value=(user.user_metadata&&user.user_metadata.nickname)||'';
   q('#mePlan').textContent='확인 중…';q('#meDelBox').hidden=true;
   show('me');
@@ -4859,8 +4922,9 @@ q('#meBack').onclick=backTo;
 q('#meNickSave').onclick=async()=>{
   const n=q('#meNick').value.trim().slice(0,30);if(!n){say('닉네임을 적어 주세요');return}
   const r1=await sb.from('profiles').update({nickname:n}).eq('id',user.id);
+  if(r1.error){say(/nickname_taken|duplicate/i.test(r1.error.message||'')?'이미 있는 닉네임이에요':'저장하지 못했어요. 다시 해 주세요',3000);return}
   const r2=await sb.auth.updateUser({data:{nickname:n}});
-  if(r1.error||r2.error){say('저장하지 못했어요. 다시 해 주세요');return}
+  if(r2.error){say('저장하지 못했어요. 다시 해 주세요');return}
   say('저장했어요');
 };
 q('#meLogout').onclick=async()=>{await sb.auth.signOut();say('로그아웃했어요');openAuth('auLogin');};
@@ -4876,18 +4940,76 @@ q('#meDelYes').onclick=async()=>{
   say('탈퇴가 끝났어요');openAuth('auLogin');
 };
 
-// 로그인 상태 감시
-// 로그인하지 않았으면 로그인 화면만 보이고, 로그인하면 앱이 열린다
+// ===== 앱을 열어도 되는지 서버(my_status)에 묻는다 =====
+// 순서: 아이디 정하기 → 휴대폰 인증(켜 둔 경우) → 구독 확인 → 앱 열기
+async function runCheck(){
+  gate(true);pane('auWait');show('auth');
+  q('#auWaitT').textContent='계정을 확인하고 있어요…';q('#auWaitP').textContent='';q('#auWaitRetry').hidden=true;
+  let data=null,error=null;
+  try{({data,error}=await sb.rpc('my_status'));}catch(e){error=e}
+  if(error||!data){
+    q('#auWaitT').textContent='계정을 확인하지 못했어요';
+    q('#auWaitP').textContent='인터넷 연결을 확인하고 다시 눌러 주세요.';q('#auWaitRetry').hidden=false;return;
+  }
+  status=data;paintBtn();
+  if(!data.username){pane('auSetId');return}
+  if(data.phone_required&&!data.phone_verified){pane('auPhone');return}
+  if(!data.subscribed){pane('auPay');return}
+  gate(false);backTo();
+}
+function checkAccess(force){
+  if(!user||recovering)return Promise.resolve();
+  if(checking&&!force)return checking;
+  checking=runCheck().finally(()=>{checking=null});return checking;
+}
+q('#auWaitRetry').onclick=()=>checkAccess(true);
+q('#auPayRetry').onclick=()=>checkAccess(true);
+qa('.au-out').forEach(b=>b.onclick=async()=>{await sb.auth.signOut();openAuth('auLogin');});
+
+// 아이디가 없는 계정: 아이디 정하기
+q('#auSetId').addEventListener('submit',async e=>{e.preventDefault();
+  const v=q('#auIdNew').value.trim().toLowerCase(),err=q('#auIdErr');
+  if(!okId(v)){err.textContent='영문 소문자로 시작하고, 영문 소문자·숫자·_ 로 4~20자예요.';return}
+  const btn=e.submitter||q('#auSetId .btn.pri');busy(btn,true);
+  const {data,error}=await sb.rpc('set_username',{p_username:v});busy(btn,false,'아이디 정하기');
+  const c=error?'server':(data&&data.error)||'';
+  if(c){err.textContent=c==='username_taken'?'이미 있는 아이디예요. 다른 아이디를 골라 주세요.':c==='bad_username'?'영문 소문자로 시작하고, 영문 소문자·숫자·_ 로 4~20자예요.':'저장하지 못했어요. 다시 해 주세요.';return}
+  if(q('#auSaveId').checked)ls.set(ID_KEY,v);
+  say('아이디를 정했어요. 다음부터 '+v+'로 로그인해요',3500);checkAccess(true);
+});
+
+// 휴대폰 인증
+const phErr=async r=>{let c='';try{c=(await r.error.context.json()).error||''}catch(e){}return c};
+q('#auPhSend').onclick=async()=>{
+  const n=q('#auPhNum').value.replace(/\D/g,''),err=q('#auPhErr'),b=q('#auPhSend');err.textContent='';
+  if(!/^01[016789]\d{7,8}$/.test(n)){err.textContent='휴대폰 번호를 다시 확인해 주세요.';return}
+  busy(b,true);const r=await sb.functions.invoke('phone-verify',{body:{action:'send',phone:n}});busy(b,false,'다시 받기');
+  if(r.error){const c=await phErr(r);
+    err.textContent=c==='phone_taken'?'이미 다른 계정에서 인증한 번호예요.':c==='wait'?'1분 뒤에 다시 받을 수 있어요.':c==='too_many_today'?'오늘은 더 받을 수 없어요. 내일 다시 해 주세요.':c==='not_configured'?'문자 발송이 아직 준비되지 않았어요.':'문자를 보내지 못했어요. 잠시 뒤 다시 해 주세요.';return}
+  say('인증번호를 보냈어요');q('#auPhCode').focus();
+};
+q('#auPhone').addEventListener('submit',async e=>{e.preventDefault();
+  const code=q('#auPhCode').value.replace(/\D/g,''),err=q('#auPhErr');
+  if(code.length!==6){err.textContent='인증번호 6자리를 넣어 주세요.';return}
+  const btn=e.submitter||q('#auPhone .btn.pri');busy(btn,true);
+  const r=await sb.functions.invoke('phone-verify',{body:{action:'check',code}});busy(btn,false,'인증하기');
+  if(r.error){const c=await phErr(r);
+    err.textContent=c==='wrong_code'?'인증번호가 맞지 않아요.':c==='expired'?'인증번호 시간이 지났어요. 다시 받아 주세요.':c==='too_many_tries'?'너무 많이 틀렸어요. 다시 받아 주세요.':c==='phone_taken'?'이미 다른 계정에서 인증한 번호예요.':'인증하지 못했어요. 다시 해 주세요.';return}
+  q('#auPhCode').value='';say('휴대폰 인증이 끝났어요');checkAccess(true);
+});
+
+// 로그인 상태 감시: 로그인하지 않았으면 로그인 화면만, 로그인하면 서버 확인을 거쳐 앱이 열린다
 sb.auth.onAuthStateChange((ev,session)=>{
   user=session?session.user:null;paintBtn();
   if(ev==='PASSWORD_RECOVERY'){recovering=true;gate(true);openAuth('auNewPw');return;}
-  if(!recovering)gate(!user);
-  if(!user&&ev==='SIGNED_OUT')openAuth('auLogin');
+  if(!user){status=null;gate(true);if(ev==='SIGNED_OUT')openAuth('auLogin');return;}
+  if(ev==='SIGNED_IN'&&!recovering&&document.body.classList.contains('need-login'))setTimeout(()=>checkAccess(),0);
 });
 sb.auth.getSession().then(({data})=>{
   user=data.session?data.session.user:null;paintBtn();
-  if(!user&&!recovering){gate(true);openAuth('auLogin');}
-  else if(user&&!recovering)gate(false);
+  if(recovering)return;
+  if(!user){gate(true);openAuth('auLogin');}
+  else checkAccess();
 });
 })();
 </script>
