@@ -384,7 +384,7 @@ select{-webkit-appearance:none;appearance:none;background-color:var(--card);back
 
 <!-- 홈 -->
 <section id="home" class="screen active">
-  <div id="verTag" style="position:fixed;right:10px;bottom:calc(env(safe-area-inset-bottom) + 6px);font-size:10px;color:var(--dim);opacity:.6;z-index:5">v76</div>
+  <div id="verTag" style="position:fixed;right:10px;bottom:calc(env(safe-area-inset-bottom) + 6px);font-size:10px;color:var(--dim);opacity:.6;z-index:5">v77</div>
   <h1 style="letter-spacing:3px;font-weight:700"><span style="color:var(--acc)">SWING</span>LAB</h1>
   <p class="sub">A폰은 촬영만, B폰은 트랙맨처럼 스윙 결과를 확인하는 화면이 됩니다.</p>
   <div class="tips" id="a2hs" style="display:none;margin-top:0">💡 <b>주소창 없이 전체화면으로 쓰려면</b><br>사파리 하단 공유 버튼 → <b>홈 화면에 추가</b> → 홈 화면의 SwingLab 아이콘으로 실행하세요. 위·아래 바가 사라져요.</div>
@@ -2996,7 +2996,7 @@ function stopRec(){
   else{S.recording=false;$('#count').style.display='none';$('#bRec').className='recbtn';if(S.role==='cam'&&connected())S.conn.send({type:'state',s:'idle'});}
 }
 async function finishRec(mime){
-  const swingAt=S.capPre||0;S.capPre=0;
+  const swingAt=Math.max(0,(S.capPre||0)-(window.autoTM&&S.autoRec?1:0));S.capPre=0;
   recIndShow(false);S.recording=false;$('#bRec').className='recbtn';
   if(S.autoDiscard){S.autoDiscard=false;S.autoRec=false;toast('스윙이 감지되지 않아 저장하지 않았어요',2200);if(S.role==='cam'&&connected())S.conn.send({type:'state',s:'idle'});return;}
   if(S.autoChime){S.autoChime=false;try{chime('done');if(S.role==='cam'&&connected())S.conn.send({type:'autosnd',k:'done'});}catch(e){}}
@@ -4140,17 +4140,53 @@ function chime(kind){
   let sens=1;try{const v=localStorage.getItem('swinglab_sens2');if(v!=null)sens=+v;}catch(e){}
   const SENS=[{hold:1000,m:0.18,v:0.5},{hold:700,m:0.28,v:0.4},{hold:500,m:0.42,v:0.3},{hold:300,m:0.6,v:0.3}];   // hold: 멈춰 있어야 하는 시간(ms), m: 움직임 허용치
   let holdT=0,badN=0,hiT=0;
+  /* 트랙맨 방식: 어드레스 확인(준비) → 손이 올라갔다가(백스윙) 빠르게 내려오면(다운스윙) 스윙으로 판정
+     → 미리 녹화해 둔 버퍼에서 임팩트 앞 3초 ~ 뒤 2초만 저장 */
+  const TM_POST=2000;
+  let tm={armT:0,armed:false,max:0,maxT:0,maxX:0,pl:null,px:0,pt:0,fire:false};
+  function tmReset(){tm={armT:0,armed:false,max:0,maxT:0,maxX:0,pl:null,px:0,pt:0,fire:false};}
+  function tmStep(p,a){
+    const now=performance.now(),SV=SENS[sens]||SENS[3],o=oldest(),ready=!!o&&now-o.t0>1500;
+    if(tm.armed&&now-tm.armT>5000){tm.armed=false;tm.max=0;holdT=0;}
+    if(!p||!a||a.far){
+      if(!tm.armed){holdT=0;if(++noPersonN>2)say('🏌️ 자동 대기 · '+(!p?'사람이 인식되지 않아요 (전신이 보이게)':!a?'상체가 가려졌어요':'조금 더 가까이 서 주세요'));}
+      return;
+    }
+    noPersonN=0;const r=a.raw;
+    if(!r.hid){
+      const dt=tm.pl==null?0:(now-tm.pt)/1000,v=dt>0&&dt<0.8?Math.hypot(r.lift-tm.pl,r.hx-tm.px)/dt:0;
+      tm.pl=r.lift;tm.px=r.hx;tm.pt=now;
+      if(tm.armed){
+        const hi=tm.max>=0.35&&now-tm.maxT<1500;
+        const down=hi&&tm.max-r.lift>=0.35&&v>=3;                                   // 빠르게 내려옴 = 다운스윙
+        const flip=hi&&tm.max>=0.5&&r.lift>=0.5&&Math.abs(r.hx-tm.maxX)>=0.6&&r.hx*tm.maxX<0;   // 반대쪽으로 넘어감 = 피니시
+        if(down||flip){tm.fire=true;tm.armed=false;tm.max=0;holdT=0;return;}
+        if(r.lift>tm.max&&!(hi&&r.hx*tm.maxX<0)){tm.max=r.lift;tm.maxT=now;tm.maxX=r.hx;}
+        else if(r.lift<0.3&&v<1)tm.max=0;
+      }
+    }
+    const lim=SV.m*Math.min(1.5,a.tf),dbg=' · 움직임 '+a.mv.toFixed(2)+'/'+lim.toFixed(2);
+    if(tm.armed){if(a.addr)tm.armT=now;say('● 준비 완료 · 스윙하세요',true);return;}
+    if(a.addr&&a.mv<lim){
+      badN=0;if(!holdT)holdT=now;
+      if(now-holdT>=SV.hold){
+        if(!ready){say('🎥 준비 중…',true);return;}
+        tm.armed=true;tm.armT=now;tm.max=0;snd('ready');say('● 준비 완료 · 스윙하세요',true);
+      }else say('⛳ 어드레스 인식 중… '+Math.round((now-holdT)/SV.hold*100)+'%'+dbg,true);
+    }else if(holdT&&++badN<2){}
+    else{holdT=0;badN=0;say('🏌️ 자동 대기 · '+(a.addr?'정지해 주세요':a.why)+dbg);}
+  }
   let personN=0,phase='wait',stillAny=0,stillN=0,prev=null,swingSeen=false,stillSince=0,recT0=0,cool=0,busy=false,loopH=null,noPersonN=0,cur={t:'',go:false};
   const PTS=[11,12,15,16,23,24];
   function say(t,go){cur={t:t||'',go:!!go};if(!t){st.style.display='none';return;}st.textContent=t;st.className='pill'+(go?' go':'');st.style.display='block';}
-  function reset(){personN=0;holdT=0;badN=0;hiT=0;if(typeof zReset==='function')zReset();phase='wait';stillAny=0;stillN=0;prev=null;swingSeen=false;stillSince=0;roi=null;sm=null;mvH=[];}
+  function reset(){tmReset();personN=0;holdT=0;badN=0;hiT=0;if(typeof zReset==='function')zReset();phase='wait';stillAny=0;stillN=0;prev=null;swingSeen=false;stillSince=0;roi=null;sm=null;mvH=[];}
   const okP=(q,vis)=>q&&(q.visibility==null||q.visibility>=vis);
   let sm=null,mvH=[];
   // 어드레스 자세: 두 손이 모여 허리 근처에 내려와 있고, (옆에서 볼 때) 상체를 숙이고 있음
   function addrCheck(p,vis,sy,hipY){
     const v=$('#preview'),ar=(v.videoWidth||9)/(v.videoHeight||16);
     const sx=(p[11].x+p[12].x)/2*ar,hx=(p[23].x+p[24].x)/2*ar,T=Math.max(0.03,Math.hypot(sx-hx,sy-hipY));
-    const l=vis(15),r=vis(16);if(!l&&!r)return {addr:false,why:'손이 보이게 서 주세요',lift:0};
+    const l=vis(15),r=vis(16);if(!l&&!r)return {addr:false,why:'손이 보이게 서 주세요',lift:0,hid:true};
     const a=l?p[15]:p[16],b=r?p[16]:p[15],wx=(a.x+b.x)/2*ar,wy=(a.y+b.y)/2;
     const lift=(hipY-wy)/T;                                            // 손 높이 (0=골반, 1=어깨)
     const gap=Math.hypot((a.x-b.x)*ar,a.y-b.y)/T;
@@ -4162,7 +4198,7 @@ function chime(kind){
     else if(lift<-0.75)why='어드레스 자세로 서 주세요';
     else if(gap>0.5)why='두 손을 모아 그립을 잡아 주세요';
     else if(side&&tilt<10&&Math.abs(wx-hx)/T<0.25)why='상체를 숙여 어드레스 자세로 서 주세요';
-    return {addr:!why,why,lift};
+    return {addr:!why,why,lift,hx:(wx-hx)/T};
   }
   function analyze(p){
     const VT=Math.max(0.3,(SENS[sens]||SENS[3]).v);
@@ -4175,6 +4211,7 @@ function chime(kind){
     const torso=hipY-noseY;
     if(torso<0.05)return {far:true};
     const h=torso*1.9;
+    const raw=addrCheck(p,vis,sy,hipY);
     const wr=vis(15)&&vis(16);
     if(sm&&sm.length===p.length){p=p.map((q,i)=>({x:sm[i].x*0.5+q.x*0.5,y:sm[i].y*0.5+q.y*0.5,visibility:q.visibility}));}
     sm=p.map(q=>({x:q.x,y:q.y}));
@@ -4185,7 +4222,7 @@ function chime(kind){
     const {addr,why,lift}=addrCheck(p,vis,sy,hipY);
     mvH.push(mv);if(mvH.length>3)mvH.shift();const mvA=mvH.reduce((x,y)=>x+y,0)/mvH.length;
     const tf=Math.min(2.2,Math.max(1,1+(0.18-torso)/0.1));
-    return {mv:Math.min(mv,mvA),mvRaw:mv,mvW,addr,why,lift,h,tf};
+    return {mv:Math.min(mv,mvA),mvRaw:mv,mvW,addr,why,lift,raw,h,tf};
   }
   function pushState(){if(S.role==='cam'&&connected()){try{S.conn.send({type:'autost',on,t:cur.t,go:cur.go});}catch(e){}}}
   function snd(k){chime(k);if(S.role==='cam'&&connected()){try{S.conn.send({type:'autosnd',k});}catch(e){}}}
@@ -4225,7 +4262,7 @@ function chime(kind){
   }
   /* ===== 골프채 고정(클럽 존) 모드: 화면에 지정한 어드레스 위치(클럽헤드·공)의 변화를 감시 ===== */
   let amode='pose',zone=null;
-  try{amode='pose';zone=JSON.parse(localStorage.getItem('swinglab_zone')||'null');}catch(e){}
+  try{amode='tm';zone=JSON.parse(localStorage.getItem('swinglab_zone')||'null');}catch(e){}
   const zc=document.createElement('canvas');zc.width=zc.height=24;const zx=zc.getContext('2d',{willReadFrequently:true});
   let zprev=null,zSeenMove=false,zStill=0;
   const ZS=[2,3,4,5.5],ZM=[10,8,6,4],ZN=[8,6,4,3];
@@ -4276,7 +4313,7 @@ function chime(kind){
     };
     ov.onmousedown=down;ov.onmousemove=mv;ov.onmouseup=up;ov.ontouchstart=down;ov.ontouchmove=mv;ov.ontouchend=up;
   }
-  function amodePaint(){const b=$('#tbAmode');b.textContent='⛳';b.classList.toggle('on',!!zone);b.style.display=amode!=='pose'&&(S.role==='solo'||S.role==='cam')?'':'none';}
+  function amodePaint(){const b=$('#tbAmode');b.textContent='⛳';b.classList.toggle('on',!!zone);b.style.display=amode!=='pose'&&amode!=='tm'&&(S.role==='solo'||S.role==='cam')?'':'none';}
   $('#tbAmode').onclick=()=>{
     if(amode==='swing'){
       if($('#zoneSel').style.display==='block')return;
@@ -4433,11 +4470,24 @@ function chime(kind){
     ringStop();cool=performance.now()+1500;say(why);pushState();
   }
   const SWT=[12,9,6.5,4.5];   // 민감도별 빠른 움직임 기준
+  function capBegin(o,now,e){
+      o.keep=true;clearTimeout(o.tm);ring.cap=o;ring.capT=now;
+      sw.st='cap';sw.tTrig=now;sw.lastHi=now;sw.peak=e;sw.hiN=0;sw.armedSnd=false;
+      S.recording=true;S.rec=o.r;S.recStart=o.t0;S.chunks=o.chunks;S.autoRec=true;S.autoDiscard=false;S.autoChime=true;
+      recIndShow(true);$('#bRec').className='recbtn stop';
+      if(S.role==='cam'&&connected()){try{S.conn.send({type:'state',s:'rec'});}catch(e){}}
+      say('● 스윙 저장 중…',true);pushState();
+  }
   function swTick(){
     const role=S.role,now=performance.now();
-    const active=on&&amode==='swing'&&$('#cam').classList.contains('active')&&(role==='solo'||role==='cam')&&S.stream&&!document.hidden&&S.mode!=='photo';
+    const active=on&&(amode==='swing'||amode==='tm')&&$('#cam').classList.contains('active')&&(role==='solo'||role==='cam')&&S.stream&&!document.hidden&&S.mode!=='photo';
     if(sw.st==='cap'){
       if(!S.recording||!S.rec){sw.st='off';return;}   // 사용자가 직접 멈춤 → capDone 처리됨
+      if(amode==='tm'){
+        say('● 스윙 저장 중…',true);
+        if(now-sw.tTrig>TM_POST){const r=S.rec;S.stopAt=now;recIndShow(false);sw.st='stopping';try{r.stop();}catch(e){capDrop('저장 실패');}}
+        return;
+      }
       const e=mdiff();if(e==null)return;
       const thr=Math.max(SWT[sens]*(zone?1:0.6),sw.base*4);
       if(e>thr*0.5)sw.lastHi=now;sw.peak=Math.max(sw.peak,e);
@@ -4459,6 +4509,7 @@ function chime(kind){
     }
     if(ring&&ring.sid!==S.stream.id)ringStop();   // 카메라가 다시 켜짐 → 새로 시작
     if(!ring){ringStart();return;}
+    if(amode==='tm'){if(tm.fire){tm.fire=false;const o=oldest();if(o)capBegin(o,now,0);}return;}
     const e=mdiff();if(e==null)return;
     const thr=Math.max(SWT[sens]*(zone?1:0.6),sw.base*4);
     const o=oldest(),warm=!o||now-o.t0<(ring.wc?300:1200);
@@ -4467,14 +4518,7 @@ function chime(kind){
     if(warm){sw.hiN=0;say('🎥 준비 중…'+sw.dbg);pushState();return;}
     if(!sw.armedSnd){sw.armedSnd=true;snd('ready');}
     if(e>thr){sw.hiN++;}else sw.hiN=0;
-    if(sw.hiN>=2){   // 스윙 시작 → 가장 오래 녹화된 쪽을 그대로 이어서 저장
-      o.keep=true;clearTimeout(o.tm);ring.cap=o;ring.capT=now;
-      sw.st='cap';sw.tTrig=now;sw.lastHi=now;sw.peak=e;sw.hiN=0;sw.armedSnd=false;
-      S.recording=true;S.rec=o.r;S.recStart=o.t0;S.chunks=o.chunks;S.autoRec=true;S.autoDiscard=false;S.autoChime=true;
-      recIndShow(true);$('#bRec').className='recbtn stop';
-      if(S.role==='cam'&&connected()){try{S.conn.send({type:'state',s:'rec'});}catch(e){}}
-      say('● 스윙 저장 중…',true);pushState();return;
-    }
+    if(sw.hiN>=2){capBegin(o,now,e);return;}   // 스윙 시작 → 가장 오래 녹화된 쪽을 그대로 이어서 저장
     say((zone?'⛳ 스윙 대기 · 영역에서 스윙하면 자동 저장':'⛳ 스윙 대기 · 스윙하면 자동 저장 (⛳로 영역 지정 가능)')+sw.dbg,true);pushState();
   }
   setInterval(()=>{try{swTick();}catch(e){console.warn(e);}},40);
@@ -4521,6 +4565,7 @@ function chime(kind){
     busy=false;const dT=performance.now()-dT0;loop.gap=Math.min(400,Math.max(60,dT*1.3));
     if(err){say('⚠️ 자세 인식 오류: '+(err.message||err).toString().slice(0,40));loopH=setTimeout(loop,1500);return;}
     const p=r&&r.p;const a=p?analyze(p):null;
+    if(amode==='tm'){if(!S.recording)tmStep(p,a);pushState();loopH=setTimeout(loop,Math.min(120,Math.max(40,dT*0.5)));return;}
     if(phase==='wait'){
       if(!p){personN=0;holdT=0;noPersonN++;prev=null;sm=null;stillN=0;if(noPersonN>2)say('🏌️ 자동 대기 · 사람이 인식되지 않아요 (전신이 보이게)');}
       else if(!a){personN=0;holdT=0;prev=null;stillN=0;say('🏌️ 자동 대기 · 상체가 가려졌어요');}
@@ -4568,9 +4613,9 @@ function chime(kind){
     if(!v){on=false;try{ringStop();}catch(e){}try{localStorage.setItem('swinglab_auto','0');}catch(e){}paint();pushState();if(!silent)toast('자동 촬영 꺼짐',1200);return;}
     on=true;try{localStorage.setItem('swinglab_auto','1');}catch(e){}
     paint();say('AI 자세 모델 불러오는 중…');pushState();
-    try{if(amode==='pose'&&!$('#cam').classList.contains('active'))await getLMAuto();}catch(e){on=false;try{localStorage.setItem('swinglab_auto','0');}catch(e2){}paint();pushState();toast('모델을 불러오지 못해서 자동 촬영을 켤 수 없어요 (인터넷 필요)',3500);return;}
+    try{if((amode==='pose'||amode==='tm')&&!$('#cam').classList.contains('active'))await getLMAuto();}catch(e){on=false;try{localStorage.setItem('swinglab_auto','0');}catch(e2){}paint();pushState();toast('모델을 불러오지 못해서 자동 촬영을 켤 수 없어요 (인터넷 필요)',3500);return;}
     reset();chime('on');
-    toast(amode==='swing'?'자동 저장 켜짐 · 스윙하면 어드레스부터 자동으로 저장돼요':amode==='club'?'자동 촬영 켜짐 · 골프채를 지정 위치에 놓고 정지하면 시작해요':'자동 촬영 켜짐 · 어드레스 자세로 서면 시작해요',2600);if(amode==='club'&&!zone)zPick();if(amode==='swing'){swRe();}loop();
+    toast(amode==='tm'?'자동 촬영 켜짐 · 어드레스 후 스윙하면 그 스윙만 저장돼요':amode==='swing'?'자동 저장 켜짐 · 스윙하면 어드레스부터 자동으로 저장돼요':amode==='club'?'자동 촬영 켜짐 · 골프채를 지정 위치에 놓고 정지하면 시작해요':'자동 촬영 켜짐 · 어드레스 자세로 서면 시작해요',2600);if(amode==='club'&&!zone)zPick();if(amode==='swing'){swRe();}loop();
   }
   const SN=['낮음','보통','높음','최고'];
   function sensPaint(){const b=$('#tbSens');b.textContent='●'.repeat(sens+1)+'○'.repeat(3-sens);b.style.display=(S.role==='solo'||S.role==='cam')?'':'none';}
@@ -4578,8 +4623,8 @@ function chime(kind){
   sensPaint();setInterval(sensPaint,1000);amodePaint();setInterval(()=>{amodePaint();zPaintBox();},500);
   btn.onclick=()=>setOn(!on);
   window.autoSet=setOn;
-  window.autoResume=()=>{if(on){reset();cool=performance.now()+(amode==='swing'?300:1500);clearTimeout(loopH);loop();}};
-  window.autoIsOn=()=>on;
+  window.autoResume=()=>{if(on){reset();cool=performance.now()+(amode==='swing'||amode==='tm'?300:1500);clearTimeout(loopH);loop();}};
+  window.autoIsOn=()=>on;window.autoTM=amode==='tm';
   window.autoPaint=paint;
   setInterval(()=>{paint();if(on&&!loopH&&!busy)loop();pushState();if(S.role==='view'&&connected()){try{S.conn.send({type:'bscr',s:(document.querySelector('.screen.active')||{}).id});}catch(e){}}},1000);
   if(on)loop();
