@@ -7,7 +7,7 @@
 
 | 폴더·파일 | 내용 |
 | --- | --- |
-| `www/` | 앱 화면. 로그인을 붙인 테스트 주소(`login-test`)의 SwingLab v75와 같아요 |
+| `www/` | 앱 화면. 지금 사이트의 SwingLab v78(자동 촬영·임팩트 소리)에 `login-test`의 로그인(아이디 로그인, 이메일 인증, 미결제 잠금)을 합친 버전이에요 |
 | `ios/` | iPhone 앱 Xcode 프로젝트 (Swift Package Manager 사용, CocoaPods 필요 없음) |
 | `android/` | Android 앱 Android Studio 프로젝트 |
 | `capacitor.config.json` | 앱 이름 `SwingLab`, 앱 ID `com.kinggun9090.swinglab` |
@@ -49,7 +49,7 @@ npx cap sync
 
 - [ ] 앱 아이콘과 시작 화면을 큰 크기로 만들기 (스토어용 1024×1024 아이콘)
 - [ ] 스토어 구독 연결 (RevenueCat), 구독하지 않은 사람은 앱을 못 쓰게 막기
-- [ ] 가입 인증·비밀번호 재설정 메일 링크가 앱으로 돌아오게 하기 (지금은 웹 주소로 열려요)
+- [ ] 가입 인증·비밀번호 재설정 메일 링크가 앱으로 돌아오게 하기 (지금은 웹 `login-test` 주소로 열려요. 웹에서 인증한 뒤 앱에서 로그인하면 돼요)
 - [ ] 스윙 영상 저장·내보내기가 앱 안에서도 되는지 확인
 - [ ] 이용약관·개인정보처리방침 페이지
 - [ ] Apple Developer Program, Google Play Console 계정 만들고 심사 신청
