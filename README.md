@@ -37,6 +37,17 @@ npm run android   # Android Studio가 열려요. 연결한 폰을 고르고 ▶ 
 - iPhone에 설치하려면 Xcode의 Signing & Capabilities에서 내 Apple 계정을 Team으로 골라야 해요. 무료 Apple 계정으로도 내 폰에서 7일 동안은 시험해 볼 수 있어요.
 - Android 폰은 개발자 옵션에서 USB 디버깅을 켜고 연결하면 돼요.
 
+## 맥 없이 클라우드에서 iPhone 앱 만들기 (GitHub Actions → TestFlight)
+
+`app` 브랜치에 커밋이 올라가면 `.github/workflows/ios-testflight.yml`이 GitHub의 Mac 서버에서 앱을 만들어요.
+이 저장소는 공개라서 Mac 서버 사용료가 없어요.
+
+- 저장소 **Settings > Secrets and variables > Actions**에 `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` 4개를 넣으면
+  서명까지 해서 App Store Connect(TestFlight)에 올려요. 인증서·프로비저닝 프로필은 API 키로 자동으로 만들어져요.
+- 4개가 없으면 서명 없이 빌드만 해 보고 끝나요.
+- 다시 돌리고 싶으면 **Actions** 탭에서 지난 실행을 열고 **Re-run all jobs**를 누르면 돼요.
+- 빌드 번호는 실행할 때마다 자동으로 올라가요. 버전(1.0)은 Xcode 프로젝트의 `MARKETING_VERSION`이에요.
+
 ## 화면(`www/index.html`)을 바꾼 뒤
 
 ```bash
