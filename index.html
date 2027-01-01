@@ -384,7 +384,7 @@ select{-webkit-appearance:none;appearance:none;background-color:var(--card);back
 
 <!-- 홈 -->
 <section id="home" class="screen active">
-  <div id="verTag" style="position:fixed;right:10px;bottom:calc(env(safe-area-inset-bottom) + 6px);font-size:10px;color:var(--dim);opacity:.6;z-index:5">v74</div>
+  <div id="verTag" style="position:fixed;right:10px;bottom:calc(env(safe-area-inset-bottom) + 6px);font-size:10px;color:var(--dim);opacity:.6;z-index:5">v76</div>
   <h1 style="letter-spacing:3px;font-weight:700"><span style="color:var(--acc)">SWING</span>LAB</h1>
   <p class="sub">A폰은 촬영만, B폰은 트랙맨처럼 스윙 결과를 확인하는 화면이 됩니다.</p>
   <div class="tips" id="a2hs" style="display:none;margin-top:0">💡 <b>주소창 없이 전체화면으로 쓰려면</b><br>사파리 하단 공유 버튼 → <b>홈 화면에 추가</b> → 홈 화면의 SwingLab 아이콘으로 실행하세요. 위·아래 바가 사라져요.</div>
@@ -3098,6 +3098,7 @@ async function fixDur(v){
 }
 async function loadSlot(key,clip){
   const s=SL[key];s.clip=clip;s.frames=clip.frames||null;s.m=clip.m||null;
+  if(s.frames&&s.frames.length){try{const m=compute(s.frames,$('#lefty').checked);if(m)s.m=clip.m=m;}catch(e){}}   // 예전 영상도 새 임팩트 기준으로 다시 계산
   s.video.src=clip.url;
   await new Promise(res=>{s.video.onloadedmetadata=res;s.video.onerror=res;s.video.load();});
   await fixDur(s.video);
@@ -3113,7 +3114,7 @@ async function openReview(a,b,opts={}){
   $('#bToLive').style.display=(S.role==='view'&&connected())?'inline-block':'none';
   $('#rBack').textContent=S.role==='view'?'← 라이브':(S.savedMode?'← 목록':'← 홈');
   S.autoReturn=!!opts.fresh;S.retT0=performance.now();S.retPlayT=0;$('#retCancel').style.display=S.autoReturn?'block':'none';
-  speed=1;document.querySelectorAll('[data-sp]').forEach(x=>x.classList.toggle('on',+x.dataset.sp===1));setCompare(!!opts.compare||(cmpPref()&&!!b));
+  speed=1;document.querySelectorAll('[data-sp]').forEach(x=>x.classList.toggle('on',+x.dataset.sp===1));setCompare(!!opts.compare||(!!b&&(!!opts.fresh||cmpPref())));
   playing=false;$('#bPlay').textContent='▶';T=0;align=0;$('#res').innerHTML='';
   $('#rTitle').textContent=a&&a.n?`SWING #${a.n}`:'SWING ANALYSIS';
   for(const k of['A','B']){const s=SL[k];s.clip=null;s.dur=0;s.frames=null;s.m=null;s.video.pause();s.video.removeAttribute('src');s.video.load();s.empty.style.display='flex';}
@@ -3142,7 +3143,7 @@ function updateUI(){
   $('#scrub').value=Math.round(T/mx*1000);
   $('#tNow').textContent=T.toFixed(2)+'s';
   $('#tEnd').textContent=mx.toFixed(2)+'s';
-  $('#tInfo').textContent=SL.B.clip&&SL.A.clip?`이전 스윙 오프셋 ${(align*1000).toFixed(0)}ms`:'';
+  $('#tInfo').textContent=SL.B.clip&&SL.A.clip?(SL.A.m&&SL.B.m?`이전 스윙 오프셋 ${(align*1000).toFixed(0)}ms`:(analyzing?'':'임팩트를 찾지 못해 영상 시작점으로 맞췄어요')):'';
 }
 function sizeCv(s){
   const cv=s.cv,dpr=window.devicePixelRatio||1,w=Math.round(cv.clientWidth*dpr),h=Math.round(cv.clientHeight*dpr);
@@ -3332,16 +3333,38 @@ async function analyzeSlot(s,prog){
   s.frames=frames;
   return compute(frames,$('#lefty').checked);
 }
+/* 탑 → 임팩트 찾기: 탑 이후 손이 임팩트 높이까지 내려온 순간.
+   두 영상에 같은 기준을 쓰므로 비교할 때 타이밍이 맞음 */
+function findSwing(fr,wr,sm){
+  const n=fr.length,T=i=>{const p=fr[i].p;return Math.max(0.03,Math.abs((p[23].y+p[24].y-p[11].y-p[12].y)/2));};
+  const order=sm.map((_,i)=>i).sort((a,b)=>sm[b]-sm[a]),used=[];
+  for(const pk of order){
+    if(used.length>=6)break;
+    if(used.some(u=>Math.abs(fr[u].t-fr[pk].t)<0.35))continue;used.push(pk);
+    let top=pk;for(let i=pk;i>=0&&fr[pk].t-fr[i].t<=0.9;i--)if(wr[i].y<wr[top].y)top=i;
+    if(top>=pk)continue;
+    let imp=top;for(let i=top;i<n&&fr[i].t-fr[top].t<=0.9&&fr[i].t<=fr[pk].t+0.25;i++)if(wr[i].y>wr[imp].y)imp=i;
+    if(imp<=top||wr[imp].y-wr[top].y<0.35*T(top))continue;          // 손이 충분히 내려오지 않음 → 스윙 아님
+    let low=top;for(let i=top;i>=0&&fr[top].t-fr[i].t<=2.2;i--)if(wr[i].y>wr[low].y)low=i;
+    if(wr[low].y-wr[top].y<0.35*T(top))continue;                    // 백스윙(손이 올라감)이 없음 → 스윙 아님
+    let st=low;for(let i=low;i<top;i++)if(Math.hypot(wr[i].x-wr[low].x,wr[i].y-wr[low].y)<0.03)st=i;
+    // 손이 빠르게 내려오는 구간에서 '내려온 높이의 88%'를 지나는 순간을 두 프레임 사이까지 계산 (가장 낮은 지점은 완만해서 오차가 큼)
+    const yT=wr[top].y+0.88*(wr[imp].y-wr[top].y);let c=imp;
+    for(let i=top+1;i<=imp;i++)if(wr[i].y>=yT){c=i;break;}
+    const dy=wr[c].y-wr[c-1].y,tImp=fr[c-1].t+(dy>0?Math.max(0,Math.min(1,(yT-wr[c-1].y)/dy)):1)*(fr[c].t-fr[c-1].t);
+    imp=c;
+    return {top,imp,st,tImp};
+  }
+  return null;
+}
 function compute(fr,lefty){
   const n=fr.length;if(n<15)return null;
   const L=lefty?{s:12,e:14,w:16}:{s:11,e:13,w:15};
   const wr=fr.map(f=>({x:(f.p[15].x+f.p[16].x)/2,y:(f.p[15].y+f.p[16].y)/2}));
   const sp=[0];for(let i=1;i<n;i++){const dt=(fr[i].t-fr[i-1].t)||1/30;sp.push(Math.hypot(wr[i].x-wr[i-1].x,wr[i].y-wr[i-1].y)/dt);}
   const sm=sp.map((_,i)=>{let a=0,c=0;for(let k=-1;k<=1;k++){if(sp[i+k]!==undefined){a+=sp[i+k];c++;}}return a/c;});
-  let imp=0;sm.forEach((v,i)=>{if(v>sm[imp])imp=i;});
-  let top=0;for(let i=0;i<=imp;i++)if(wr[i].y<wr[top].y)top=i;
-  if(top>=imp-1||imp<3)return null;
-  let st=0;for(let i=0;i<top;i++){if(Math.hypot(wr[i].x-wr[0].x,wr[i].y-wr[0].y)>0.03){st=i;break;}}
+  const f2=findSwing(fr,wr,sm);if(!f2)return null;
+  const {top,imp,st,tImp}=f2;
   const ad=Math.max(0,st-1);
   const yaw=(f,a,b)=>Math.atan2(f.w[b].z-f.w[a].z,f.w[b].x-f.w[a].x)*180/Math.PI;
   const wrap=d=>{while(d>180)d-=360;while(d<-180)d+=360;return d;};
@@ -3353,9 +3376,9 @@ function compute(fr,lefty){
   const spine=f=>{const s=mid(f,11,12),h=mid(f,23,24);return Math.atan2(s.x-h.x,-(s.y-h.y))*180/Math.PI;};
   const torso=f=>{const s=mid(f,11,12),h=mid(f,23,24);return Math.hypot(s.x-h.x,s.y-h.y)||1;};
   const tl=torso(fr[ad]);
-  const back=fr[top].t-fr[st].t,down=fr[imp].t-fr[top].t;
+  const back=fr[top].t-fr[st].t,down=tImp-fr[top].t;
   return{
-    tStart:fr[st].t,tTop:fr[top].t,tImp:fr[imp].t,tAd:fr[ad].t,
+    tStart:fr[st].t,tTop:fr[top].t,tImp,tAd:fr[ad].t,
     back,down,ratio:back/Math.max(down,0.001),
     sTurn:sT,hTurn:hT,xf:Math.max(0,sT-hT),
     armTop:ang(fr[top]),armImp:ang(fr[imp]),
@@ -4114,14 +4137,33 @@ function chime(kind){
 (function(){
   let on=false;try{on=localStorage.getItem('swinglab_auto')==='1';}catch(e){}
   const st=$('#autoSt'),btn=$('#tbAuto');
-  let sens=3;try{const v=localStorage.getItem('swinglab_sens');if(v!=null)sens=+v;}catch(e){}
-  const SENS=[{n:4,m:1.0,any:12,v:0.2},{n:3,m:1.8,any:9,v:0.12},{n:2,m:3.2,any:6,v:0.06},{n:1,m:9,any:3,v:0.02}];
+  let sens=1;try{const v=localStorage.getItem('swinglab_sens2');if(v!=null)sens=+v;}catch(e){}
+  const SENS=[{hold:1000,m:0.18,v:0.5},{hold:700,m:0.28,v:0.4},{hold:500,m:0.42,v:0.3},{hold:300,m:0.6,v:0.3}];   // hold: 멈춰 있어야 하는 시간(ms), m: 움직임 허용치
+  let holdT=0,badN=0,hiT=0;
   let personN=0,phase='wait',stillAny=0,stillN=0,prev=null,swingSeen=false,stillSince=0,recT0=0,cool=0,busy=false,loopH=null,noPersonN=0,cur={t:'',go:false};
   const PTS=[11,12,15,16,23,24];
   function say(t,go){cur={t:t||'',go:!!go};if(!t){st.style.display='none';return;}st.textContent=t;st.className='pill'+(go?' go':'');st.style.display='block';}
-  function reset(){personN=0;if(typeof zReset==='function')zReset();phase='wait';stillAny=0;stillN=0;prev=null;swingSeen=false;stillSince=0;roi=null;sm=null;mvH=[];}
+  function reset(){personN=0;holdT=0;badN=0;hiT=0;if(typeof zReset==='function')zReset();phase='wait';stillAny=0;stillN=0;prev=null;swingSeen=false;stillSince=0;roi=null;sm=null;mvH=[];}
   const okP=(q,vis)=>q&&(q.visibility==null||q.visibility>=vis);
   let sm=null,mvH=[];
+  // 어드레스 자세: 두 손이 모여 허리 근처에 내려와 있고, (옆에서 볼 때) 상체를 숙이고 있음
+  function addrCheck(p,vis,sy,hipY){
+    const v=$('#preview'),ar=(v.videoWidth||9)/(v.videoHeight||16);
+    const sx=(p[11].x+p[12].x)/2*ar,hx=(p[23].x+p[24].x)/2*ar,T=Math.max(0.03,Math.hypot(sx-hx,sy-hipY));
+    const l=vis(15),r=vis(16);if(!l&&!r)return {addr:false,why:'손이 보이게 서 주세요',lift:0};
+    const a=l?p[15]:p[16],b=r?p[16]:p[15],wx=(a.x+b.x)/2*ar,wy=(a.y+b.y)/2;
+    const lift=(hipY-wy)/T;                                            // 손 높이 (0=골반, 1=어깨)
+    const gap=Math.hypot((a.x-b.x)*ar,a.y-b.y)/T;
+    const tilt=Math.atan2(Math.abs(sx-hx),Math.max(0.001,hipY-sy))*180/Math.PI;
+    const side=Math.abs(p[11].x-p[12].x)*ar/T<0.45;
+    let why='';
+    if(tilt>65)why='상체를 너무 숙였어요';
+    else if(lift>0.45)why='손을 내려 어드레스 자세로 서 주세요';
+    else if(lift<-0.75)why='어드레스 자세로 서 주세요';
+    else if(gap>0.5)why='두 손을 모아 그립을 잡아 주세요';
+    else if(side&&tilt<10&&Math.abs(wx-hx)/T<0.25)why='상체를 숙여 어드레스 자세로 서 주세요';
+    return {addr:!why,why,lift};
+  }
   function analyze(p){
     const VT=Math.max(0.3,(SENS[sens]||SENS[3]).v);
     // 옆에서 찍으면 반대쪽 어깨·엉덩이가 가려짐 → 보이는 쪽으로 대신함
@@ -4140,10 +4182,10 @@ function chime(kind){
     if(prev&&prev.p.length===p.length){const dt=(performance.now()-prev.t)/1000;if(dt>0){let sum=0,n=0,sw=0;for(const i of PTS){if(!vis(i))continue;const d=Math.hypot(p[i].x-prev.p[i].x,p[i].y-prev.p[i].y);sum+=d;n++;if(i===15||i===16)sw+=d;}
       if(n){mv=sum/n/h/dt;if(wr){mvW=sw/2/h/dt;mv=Math.max(mv,mvW*0.5);}else mvW=mv;}}}
     prev={p:p.map(q=>({x:q.x,y:q.y})),t:performance.now()};
-    const addr=wr?(p[15].y>sy-0.1*h&&p[16].y>sy-0.1*h&&Math.hypot(p[15].x-p[16].x,p[15].y-p[16].y)<1.0*h):true;
+    const {addr,why,lift}=addrCheck(p,vis,sy,hipY);
     mvH.push(mv);if(mvH.length>3)mvH.shift();const mvA=mvH.reduce((x,y)=>x+y,0)/mvH.length;
     const tf=Math.min(2.2,Math.max(1,1+(0.18-torso)/0.1));
-    return {mv:Math.min(mv,mvA),mvRaw:mv,mvW,addr,h,tf};
+    return {mv:Math.min(mv,mvA),mvRaw:mv,mvW,addr,why,lift,h,tf};
   }
   function pushState(){if(S.role==='cam'&&connected()){try{S.conn.send({type:'autost',on,t:cur.t,go:cur.go});}catch(e){}}}
   function snd(k){chime(k);if(S.role==='cam'&&connected()){try{S.conn.send({type:'autosnd',k});}catch(e){}}}
@@ -4183,7 +4225,7 @@ function chime(kind){
   }
   /* ===== 골프채 고정(클럽 존) 모드: 화면에 지정한 어드레스 위치(클럽헤드·공)의 변화를 감시 ===== */
   let amode='pose',zone=null;
-  try{amode='swing';zone=JSON.parse(localStorage.getItem('swinglab_zone')||'null');}catch(e){}
+  try{amode='pose';zone=JSON.parse(localStorage.getItem('swinglab_zone')||'null');}catch(e){}
   const zc=document.createElement('canvas');zc.width=zc.height=24;const zx=zc.getContext('2d',{willReadFrequently:true});
   let zprev=null,zSeenMove=false,zStill=0;
   const ZS=[2,3,4,5.5],ZM=[10,8,6,4],ZN=[8,6,4,3];
@@ -4234,7 +4276,7 @@ function chime(kind){
     };
     ov.onmousedown=down;ov.onmousemove=mv;ov.onmouseup=up;ov.ontouchstart=down;ov.ontouchmove=mv;ov.ontouchend=up;
   }
-  function amodePaint(){const b=$('#tbAmode');b.textContent='⛳';b.classList.toggle('on',!!zone);b.style.display=(S.role==='solo'||S.role==='cam')?'':'none';}
+  function amodePaint(){const b=$('#tbAmode');b.textContent='⛳';b.classList.toggle('on',!!zone);b.style.display=amode!=='pose'&&(S.role==='solo'||S.role==='cam')?'':'none';}
   $('#tbAmode').onclick=()=>{
     if(amode==='swing'){
       if($('#zoneSel').style.display==='block')return;
@@ -4480,20 +4522,20 @@ function chime(kind){
     if(err){say('⚠️ 자세 인식 오류: '+(err.message||err).toString().slice(0,40));loopH=setTimeout(loop,1500);return;}
     const p=r&&r.p;const a=p?analyze(p):null;
     if(phase==='wait'){
-      if(!p){personN=0;noPersonN++;prev=null;sm=null;stillN=0;if(noPersonN>2)say('🏌️ 자동 대기 · 사람이 인식되지 않아요 (전신이 보이게)');}
-      else if(!a){personN=0;prev=null;stillN=0;say('🏌️ 자동 대기 · 상체가 가려졌어요');}
-      else if(a.far){personN=0;prev=null;stillN=0;say('🏌️ 자동 대기 · 조금 더 가까이 서 주세요');}
+      if(!p){personN=0;holdT=0;noPersonN++;prev=null;sm=null;stillN=0;if(noPersonN>2)say('🏌️ 자동 대기 · 사람이 인식되지 않아요 (전신이 보이게)');}
+      else if(!a){personN=0;holdT=0;prev=null;stillN=0;say('🏌️ 자동 대기 · 상체가 가려졌어요');}
+      else if(a.far){personN=0;holdT=0;prev=null;stillN=0;say('🏌️ 자동 대기 · 조금 더 가까이 서 주세요');}
       else{
         noPersonN=0;
         const SV=SENS[sens]||SENS[3];
-        personN++;if(a.mv<SV.m*0.9*a.tf)stillAny++;else stillAny=0;
-        const dbg=' · 움직임 '+a.mv.toFixed(2)+'/'+(SV.m*a.tf).toFixed(1);
-        if(a.addr&&a.mv<SV.m*a.tf){stillN++;say('⛳ 어드레스 인식 중… '+Math.min(stillN,SV.n)+'/'+SV.n+dbg,true);}
-        else if(a.addr&&stillN>0&&a.mv<SV.m*1.6*a.tf){/* 잠깐의 흔들림은 무시 */}
-        else{stillN=0;say((a.addr?'🏌️ 자동 대기 · 움직임이 있어요 (정지해 주세요)':'🏌️ 자동 대기 · 어드레스 자세로 서 주세요')+dbg);}
-        if(personN>=2&&(stillN>=SV.n||stillAny>=SV.any)){
-          beginAutoRec();
-        }
+        personN++;const lim=SV.m*Math.min(1.5,a.tf),now=performance.now();
+        const dbg=' · 움직임 '+a.mv.toFixed(2)+'/'+lim.toFixed(2);
+        if(a.addr&&a.mv<lim&&personN>=2){
+          badN=0;if(!holdT)holdT=now;
+          if(now-holdT>=SV.hold){beginAutoRec();}
+          else say('⛳ 어드레스 인식 중… '+Math.round((now-holdT)/SV.hold*100)+'%'+dbg,true);
+        }else if(holdT&&++badN<2){/* 한 번의 흔들림·오인식은 무시 */}
+        else{holdT=0;badN=0;say('🏌️ 자동 대기 · '+(a.addr?'정지해 주세요':a.why)+dbg);}
       }
       pushState();loopH=setTimeout(loop,loop.gap||150);return;
     }
@@ -4504,10 +4546,15 @@ function chime(kind){
       }
       const t=Math.max(0,(performance.now()-recT0)/1000),dur=(S.autoDur||8000)/1000;
       if(amode==='club'){const zd=zoneDiff();if(zd!=null&&zd>ZM[sens]*1.3)swingSeen=true;}
-      else if(S.rec&&a&&!a.far&&(a.mvW>1.2||a.mvRaw>0.6*a.tf))swingSeen=true;
+      else if(S.rec&&a&&!a.far){
+        const now=performance.now();if(a.lift>0.35)hiT=now;
+        if(!swingSeen&&hiT&&now-hiT<1200&&(a.mvW>1.0||a.mvRaw>0.5)){swingSeen=true;S.capPre=Math.max(0,(now-S.recStart)/1000-1);}
+        // 어드레스로 오래 서 있으면 스윙할 때까지 촬영을 조금씩 연장 (최대 약 20초)
+        if(!swingSeen&&a.addr&&t>dur*0.6&&t<15){clearTimeout(S.autoStop);S.autoStop=setTimeout(stopRec,5000);S.autoDur=(t+5)*1000;}
+      }
       // 설정 시간의 85%가 지나도록 스윙이 없으면 취소 (연습 서 있기 등)
-      if(S.rec&&!swingSeen&&t>dur*0.85){S.autoDiscard=true;S.autoRec=false;S.autoChime=false;say('스윙이 없어 취소했어요');snd('cancel');stopRec();cool=performance.now()+2500;reset();}
-      else if(S.rec){const left=Math.max(0,Math.ceil(dur-t));say('● 촬영 중 · '+left+'초 남음',true);}
+      if(S.rec&&!swingSeen&&t>(S.autoDur||8000)/1000*0.85){S.autoDiscard=true;S.autoRec=false;S.autoChime=false;say('스윙이 없어 취소했어요');snd('cancel');stopRec();cool=performance.now()+2500;reset();}
+      else if(S.rec){const left=Math.max(0,Math.ceil((S.autoDur||8000)/1000-t));say('● 촬영 중 · '+left+'초 남음',true);}
       pushState();loopH=setTimeout(loop,150);return;
     }
     loopH=setTimeout(loop,200);
@@ -4527,7 +4574,7 @@ function chime(kind){
   }
   const SN=['낮음','보통','높음','최고'];
   function sensPaint(){const b=$('#tbSens');b.textContent='●'.repeat(sens+1)+'○'.repeat(3-sens);b.style.display=(S.role==='solo'||S.role==='cam')?'':'none';}
-  $('#tbSens').onclick=()=>{sens=(sens+1)%4;try{localStorage.setItem('swinglab_sens',String(sens));}catch(e){}sensPaint();toast('오토 민감도 '+SN[sens],1400);};
+  $('#tbSens').onclick=()=>{sens=(sens+1)%4;try{localStorage.setItem('swinglab_sens2',String(sens));}catch(e){}sensPaint();toast('오토 민감도 '+SN[sens],1400);};
   sensPaint();setInterval(sensPaint,1000);amodePaint();setInterval(()=>{amodePaint();zPaintBox();},500);
   btn.onclick=()=>setOn(!on);
   window.autoSet=setOn;
